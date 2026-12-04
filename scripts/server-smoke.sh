@@ -63,9 +63,8 @@ trap 'exit 143' TERM
 mkdir "$world/mods"
 cp "${jars[0]}" "$api" "$world/mods/"
 cp "$launcher" "$world/server.jar"
-if [[ -n "${SMOKE_FIXTURE_JAR:-}" ]]; then
-    cp "$SMOKE_FIXTURE_JAR" "$world/mods/"
-fi
+[[ -n "${SMOKE_FIXTURE_JAR:-}" && -f "$SMOKE_FIXTURE_JAR" ]] || fail "Build smokeFixtureJar and set SMOKE_FIXTURE_JAR"
+cp "$SMOKE_FIXTURE_JAR" "$world/mods/"
 printf 'eula=true\n' > "$world/eula.txt"
 cat > "$world/server.properties" <<'PROPERTIES'
 online-mode=false
@@ -83,6 +82,7 @@ PROPERTIES
 assert_marker() {
     local pattern="$1" description="$2"
     while ! grep -Eq -- "$pattern" "$log"; do
+        assert_clean_log
         kill -0 "$pid" 2>/dev/null || fail "$phase: server exited before $description (see $log)"
         (( SECONDS < deadline )) || fail "$phase: timed out waiting for $description (see $log)"
         sleep 1
@@ -97,27 +97,25 @@ console() {
 }
 
 assert_command_registration() {
-    # Scaffold gate: verify the real release jar appears in Fabric's mod list.
-    # Once commands exist, also issue help tchest / help mail and assert their help output here.
     assert_marker '[[:space:]]-[[:space:]]tchestmail[[:space:]]' 'release mod loaded'
+    console 'help tchest'
+    assert_marker 'System chat: /tchest list$' 'tchest root registered'
+    console 'help mail'
+    assert_marker 'System chat: /mail \[inbox\]$' 'mail root registered'
 }
 
 phase_seed() {
     assert_command_registration
-    if [[ -n "${SMOKE_FIXTURE_JAR:-}" ]]; then
-        assert_marker 'TCHESTMAIL_SMOKE_SEED_OK' 'fixture seeded state'
-    fi
+    assert_marker 'TCHESTMAIL_SMOKE_SEED_OK$' 'fixture seeded state'
 }
 
 phase_verify() {
     assert_command_registration
-    if [[ -n "${SMOKE_FIXTURE_JAR:-}" ]]; then
-        assert_marker 'TCHESTMAIL_SMOKE_VERIFY_OK' 'fixture verified persisted state'
-    fi
+    assert_marker 'TCHESTMAIL_SMOKE_VERIFY_OK$' 'fixture verified persisted state'
 }
 
 assert_clean_log() {
-    if grep -En '(^[[:space:]]*(Caused by:|Suppressed:|at [[:alnum:]_.$]+\()|Exception:|\[.*ERROR\]:|Crash report)' "$log"; then
+    if grep -En '(TCHESTMAIL_SMOKE_FAIL|^[[:space:]]*(Caused by:|Suppressed:|at [[:alnum:]_.$]+\()|Exception:|\[.*ERROR\]:|Crash report)' "$log"; then
         fail "$phase: unexpected error or exception in $log"
     fi
 }

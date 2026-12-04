@@ -25,7 +25,7 @@ jobs:
             !build/libs/*-fixture.jar
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: always()
         with:
           name: test-reports
           path: |
@@ -41,6 +41,11 @@ jobs:
           java-version: '25'
           distribution: 'microsoft'
       - run: ./gradlew runGameTest
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: gametest-logs
+          path: build/run/gameTest/logs/
 
   server-smoke:
     needs: build
@@ -55,7 +60,8 @@ jobs:
         with:
           name: tchest-mail-jar
           path: build/libs/
-      - run: scripts/server-smoke.sh
+      - run: ./gradlew smokeFixtureJar
+      - run: SMOKE_FIXTURE_JAR="$(find build/libs -name '*-fixture.jar')" scripts/server-smoke.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with:
