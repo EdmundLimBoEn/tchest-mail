@@ -27,7 +27,7 @@ public class OrphanDraftTest {
 		}
 		for (int i = 0; i < 2; i++) {
 			try (var storage = new SavedDataStorage(directory, null, registries)) {
-				var saved = MailSavedData.load(storage, directory);
+				var saved = i == 0 ? MailSavedData.load(storage, directory) : storage.get(MailSavedData.TYPE);
 				helper.assertTrue(saved != null && saved.state().drafts().isEmpty(), "Orphan draft was not cleared");
 				var entries = saved.state().inbox(recipient).entries();
 				helper.assertTrue(entries.size() == 1 && ItemStack.matches(stack, entries.getFirst()),

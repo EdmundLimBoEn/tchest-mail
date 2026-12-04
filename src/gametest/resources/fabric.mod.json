@@ -8,7 +8,8 @@
 			"dev.edmundlim.tchestmail.gametest.SharedChestTest",
 			"dev.edmundlim.tchestmail.persistence.OrphanDraftTest",
 			"dev.edmundlim.tchestmail.glue.InboxWithdrawalTest",
-			"dev.edmundlim.tchestmail.glue.ShutdownSaveTest"
+			"dev.edmundlim.tchestmail.glue.ShutdownSaveTest",
+			"dev.edmundlim.tchestmail.glue.PlayerLookupTest"
 		]
 	},
 	"depends": {
