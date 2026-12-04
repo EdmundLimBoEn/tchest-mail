@@ -63,7 +63,7 @@ final class InboxMenu extends ManagedChestMenu {
 
 	@Override
 	public void clicked(int slot, int button, ContainerInput input, Player player) {
-		if (stillValid(player) && (button == 0 || button == 1)) {
+		if (authorized(player, true) && (button == 0 || button == 1)) {
 			if (page.refreshIfStale()) {
 				if (input == ContainerInput.PICKUP && slot == REFRESH) page.show(page.number());
 				render();
@@ -87,7 +87,7 @@ final class InboxMenu extends ManagedChestMenu {
 
 	@Override
 	public ItemStack quickMoveStack(Player player, int slot) {
-		if (!stillValid(player) || readOnly || slot < 0 || slot >= Inbox.PAGE_SIZE) return ItemStack.EMPTY;
+		if (!authorized(player, true) || readOnly || slot < 0 || slot >= Inbox.PAGE_SIZE) return ItemStack.EMPTY;
 		if (page.refreshIfStale()) {
 			render();
 			sendAllDataToRemote();

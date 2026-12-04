@@ -34,6 +34,10 @@ public final class MenuSessions {
 		return data.state();
 	}
 
+	boolean isStopping() {
+		return stopping;
+	}
+
 	void dirty() {
 		data.setDirty();
 	}
@@ -162,7 +166,7 @@ public final class MenuSessions {
 		if (count > 0) player.sendSystemMessage(Messages.mailPending(count));
 	}
 
-	private void notifyPlayer(UUID uuid, Component message) {
+	void notifyPlayer(UUID uuid, Component message) {
 		ServerPlayer player = server.getPlayerList().getPlayer(uuid);
 		if (player != null && !player.hasDisconnected()) player.sendSystemMessage(message);
 	}
@@ -187,6 +191,8 @@ public final class MenuSessions {
 	public void stop() {
 		stopping = true;
 		for (Session session : List.copyOf(sessions.values())) close(session, false, false);
+		// A dirty snapshot chains behind earlier queued writes even if the last close already cleared the flag.
+		data.setDirty();
 		server.overworld().getDataStorage().saveAndJoin();
 	}
 }

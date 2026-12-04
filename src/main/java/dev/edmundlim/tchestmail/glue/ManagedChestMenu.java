@@ -28,19 +28,23 @@ class ManagedChestMenu extends ChestMenu {
 
 	@Override
 	public boolean stillValid(Player player) {
+		return authorized(player, false);
+	}
+
+	protected boolean authorized(Player player, boolean refresh) {
 		return !closed && player == viewer && sessions.isTracked(viewer, this) && !viewer.hasDisconnected() && !viewer.isSpectator()
-				&& viewer.isAlive() && AuthGate.allowed(viewer) && authorized.test(viewer);
+				&& viewer.isAlive() && AuthGate.allowed(viewer, refresh) && authorized.test(viewer);
 	}
 
 	@Override
 	public void clicked(int slot, int button, ContainerInput input, Player player) {
-		if (stillValid(player)) super.clicked(slot, button, input, player);
+		if (authorized(player, true)) super.clicked(slot, button, input, player);
 		else sendAllDataToRemote();
 	}
 
 	@Override
 	public ItemStack quickMoveStack(Player player, int slot) {
-		if (!stillValid(player) || slot < 0 || slot >= slots.size()) return ItemStack.EMPTY;
+		if (!authorized(player, true) || slot < 0 || slot >= slots.size()) return ItemStack.EMPTY;
 		return super.quickMoveStack(player, slot);
 	}
 

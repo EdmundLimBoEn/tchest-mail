@@ -106,7 +106,8 @@ public final class TeamCommands {
 				case ACCEPT -> state.invitesFor(actor, now).stream().map(Invite::group).map(state::group).toList();
 				case INVITE -> state.groupsFor(actor).stream().filter(candidate -> candidate.owner().equals(actor)).toList();
 				case KICK, DISBAND -> state.groupsFor(actor).stream().filter(candidate -> admin || candidate.owner().equals(actor)).toList();
-				case OPEN, LEAVE -> state.groupsFor(actor);
+				case OPEN -> state.groupsFor(actor);
+				case LEAVE -> state.groupsFor(actor).stream().filter(candidate -> !candidate.owner().equals(actor)).toList();
 			};
 			if (candidates.isEmpty()) {
 				return fail(source, Messages.result(action == Action.ACCEPT ? MailState.Result.NO_INVITE : MailState.Result.NO_GROUP));
@@ -131,24 +132,34 @@ public final class TeamCommands {
 				return finish(source, session, result, Messages.GROUP_LEFT);
 			}
 			case DISBAND -> {
+				boolean nonempty = group.slots().stream().anyMatch(stack -> stack != null && !stack.isEmpty());
 				MailState.Result result = state.disband(actor, groupId, admin);
-				if (result == MailState.Result.OK) session.closeGroupAll(groupId);
+				if (result == MailState.Result.OK) {
+					session.closeGroupAll(groupId);
+					if (nonempty && !actor.equals(group.owner())) {
+						session.notifyPlayer(group.owner(), Messages.groupDisbandedByAdmin(group.name()));
+					}
+				}
 				return finish(source, session, result, Messages.GROUP_DISBANDED);
 			}
 			case INVITE, KICK -> {
-				UUID target = PlayerLookup.resolve(source.getServer(), state, targetName);
-				if (target == null) return fail(source, Messages.UNKNOWN_PLAYER);
-				if (action == Action.INVITE) {
-					MailState.Result result = state.invite(actor, target, groupId, now);
-					if (result == MailState.Result.OK) {
-						ServerPlayer online = source.getServer().getPlayerList().getPlayer(target);
-						if (online != null) online.sendSystemMessage(Messages.invited(group.name()));
+				if (!group.owner().equals(actor) && (action == Action.INVITE || !admin))
+					return fail(source, Messages.result(MailState.Result.NOT_OWNER));
+				MinecraftServer server = source.getServer();
+				return PlayerLookup.resolve(server, state, targetName, target -> {
+					if (server.getPlayerList().getPlayer(actor) != player || player.hasDisconnected()) return 0;
+					CommandSourceStack current = player.createCommandSourceStack();
+					if (ready(current, player) != session) return 0;
+					if (target == null) return fail(current, Messages.UNKNOWN_PLAYER);
+					if (action == Action.INVITE) {
+						MailState.Result result = state.invite(actor, target, groupId, System.currentTimeMillis());
+						if (result == MailState.Result.OK) session.notifyPlayer(target, Messages.invited(group.name()));
+						return finish(current, session, result, Messages.INVITE_SENT);
 					}
-					return finish(source, session, result, Messages.INVITE_SENT);
-				}
-				MailState.Result result = state.kick(actor, target, groupId, admin);
-				if (result == MailState.Result.OK) session.closeGroup(groupId, target);
-				return finish(source, session, result, Messages.MEMBER_KICKED);
+					MailState.Result result = state.kick(actor, target, groupId, Permissions.admin(current));
+					if (result == MailState.Result.OK) session.closeGroup(groupId, target);
+					return finish(current, session, result, Messages.MEMBER_KICKED);
+				});
 			}
 		}
 		throw new AssertionError(action);
@@ -160,7 +171,10 @@ public final class TeamCommands {
 			return null;
 		}
 		MenuSessions session = sessions.apply(source.getServer());
-		if (session == null) fail(source, Messages.STATE_UNAVAILABLE);
+		if (session == null || session.isStopping()) {
+			fail(source, Messages.STATE_UNAVAILABLE);
+			return null;
+		}
 		return session;
 	}
 

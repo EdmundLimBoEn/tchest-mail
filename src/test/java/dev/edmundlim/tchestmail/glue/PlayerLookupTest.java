@@ -33,8 +33,8 @@ class PlayerLookupTest {
 		UUID current = UUID.randomUUID();
 		UUID stale = UUID.randomUUID();
 		assertEquals(current, PlayerLookup.resolve("RenamedPlayer", current, stale, false,
-			name -> Optional.of(new NameAndId(stale, name)), candidate -> true));
+			name -> fail("Online resolution must not look up profiles"), candidate -> fail("Online resolution must not read player data")));
 		assertEquals(stale, PlayerLookup.resolve("RenamedPlayer", null, stale, false,
-			name -> Optional.empty(), candidate -> false));
+			name -> fail("Joined resolution must not look up profiles"), candidate -> fail("Joined resolution must not read player data")));
 	}
 }
