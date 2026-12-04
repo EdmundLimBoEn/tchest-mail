@@ -29,7 +29,7 @@ Admins can name any group to open, kick or disband. Multiple players can use the
 - `/mail` or `/mail inbox` opens your mailbox; click or shift-click to transfer as much of a stack as fits in your inventory, or right-click for half. Use the arrows to change pages and the paper to refresh/repack the current page.
 - `/mail admin view <player>` views another player's inbox without withdrawal rights.
 
-Mail may be sent to previously joined offline players. Each inbox has 45 stacks per page and a normal arrival limit of 65,536 stacks. A batch that cannot fit is returned in full to the sender's durable returns, visible alongside normal mail without an admission cap. The cursor is yours; any remainder that cannot fit in your inventory goes to your returns. You receive a notification of incoming mail while online and pending mail on join.
+Mail may be sent to previously joined offline players. Historical name lookups can complete asynchronously; an online or already-known player resolves immediately. Each inbox has 45 stacks per page and a normal arrival limit of 65,536 stacks. A batch that cannot fit is returned in full to the sender's durable returns, visible alongside normal mail without an admission cap. The cursor is yours; any remainder that cannot fit in your inventory goes to your returns. You receive a notification of incoming mail while online and pending mail on join.
 
 ## Permissions and compatibility
 

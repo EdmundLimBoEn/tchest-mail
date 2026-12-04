@@ -19,6 +19,7 @@ All mod-authored feedback and titles live in `glue/Messages.java`. Placeholders 
 | MEMBER_KICKED | Member removed. |
 | groupList (empty) | No groups. |
 | groupList (nonempty) | Groups: {comma-separated names} |
+| groupDisbandedByAdmin | An admin disbanded {group}. Items returned to your inbox. |
 | invited | You were invited to {group}. |
 | result(OK) | Done. |
 | result(INVALID_NAME) | Invalid group name. |

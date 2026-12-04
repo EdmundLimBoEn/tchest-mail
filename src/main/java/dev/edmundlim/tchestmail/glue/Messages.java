@@ -31,6 +31,10 @@ public final class Messages {
 		return Component.literal(names.isEmpty() ? "No groups." : "Groups: " + String.join(", ", names));
 	}
 
+	public static Component groupDisbandedByAdmin(String group) {
+		return Component.literal("An admin disbanded " + group + ". Items returned to your inbox.");
+	}
+
 	public static Component invited(String group) {
 		return Component.literal("You were invited to " + group + ".");
 	}

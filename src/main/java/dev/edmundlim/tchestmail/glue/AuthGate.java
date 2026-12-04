@@ -10,11 +10,15 @@ public final class AuthGate {
 	private AuthGate() {}
 
 	public static boolean allowed(ServerPlayer player) {
+		return allowed(player, true);
+	}
+
+	static boolean allowed(ServerPlayer player, boolean refresh) {
 		if (!FabricLoader.getInstance().isModLoaded("easyauth")
 			|| !FabricLoader.getInstance().isModLoaded("luckperms")) {
 			return true;
 		}
-		return LuckPermsContext.allowed(player);
+		return LuckPermsContext.allowed(player, refresh);
 	}
 
 	private static final class LuckPermsContext {
@@ -37,14 +41,14 @@ public final class AuthGate {
 			}
 		}
 
-		private static boolean allowed(ServerPlayer player) {
+		private static boolean allowed(ServerPlayer player, boolean refresh) {
 			if (ACCESS == null) {
 				return false;
 			}
 			try {
 				Object api = ACCESS.provider().invoke(null);
 				Object manager = ACCESS.contextManager().invoke(api);
-				ACCESS.refresh().invoke(manager, player);
+				if (refresh) ACCESS.refresh().invoke(manager, player);
 				Object context = ACCESS.context().invoke(manager, player);
 				return Set.of("true").equals(ACCESS.values().invoke(context, "easyauth:authenticated"));
 			} catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
