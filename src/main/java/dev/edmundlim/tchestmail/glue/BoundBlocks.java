@@ -7,13 +7,18 @@ import dev.edmundlim.tchestmail.model.Group;
 import dev.edmundlim.tchestmail.model.MailState;
 import dev.edmundlim.tchestmail.persistence.BindingSavedData;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerBlockEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLevelEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
@@ -32,13 +37,19 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
 public final class BoundBlocks {
+	private static final Identifier BEFORE_UNLOAD = Identifier.fromNamespaceAndPath(TChestMail.MOD_ID, "before_unload");
+	private static final Identifier AFTER_UNLOAD = Identifier.fromNamespaceAndPath(TChestMail.MOD_ID, "after_unload");
+	private record ChunkLocation(ServerLevel level, ChunkPos pos) {}
 	private final Map<MinecraftServer, BindingSavedData> stores = new HashMap<>();
+	private final Set<ChunkLocation> unloadingChunks = new HashSet<>();
+	private final Set<ServerLevel> unloadingLevels = new HashSet<>();
 
 	private BoundBlocks() {}
 
@@ -63,10 +74,23 @@ public final class BoundBlocks {
 				if (data != null) data.unbind(location(world, pos));
 			}
 		});
-		// Fabric 26.3 fires this on removal/replacement, not LevelChunk.clearAllBlockEntities on chunk eviction.
+		// Fabric forwards chunk/level unloads to BLOCK_ENTITY_UNLOAD in their default event phases.
+		// Bracket that dispatch so only an actual removal/replacement invalidates the binding.
+		ServerChunkEvents.CHUNK_UNLOAD.addPhaseOrdering(BEFORE_UNLOAD, Event.DEFAULT_PHASE);
+		ServerChunkEvents.CHUNK_UNLOAD.addPhaseOrdering(Event.DEFAULT_PHASE, AFTER_UNLOAD);
+		ServerChunkEvents.CHUNK_UNLOAD.register(BEFORE_UNLOAD, (level, chunk) ->
+			blocks.unloadingChunks.add(new ChunkLocation(level, chunk.getPos())));
+		ServerChunkEvents.CHUNK_UNLOAD.register(AFTER_UNLOAD, (level, chunk) ->
+			blocks.unloadingChunks.remove(new ChunkLocation(level, chunk.getPos())));
+		ServerLevelEvents.UNLOAD.addPhaseOrdering(BEFORE_UNLOAD, Event.DEFAULT_PHASE);
+		ServerLevelEvents.UNLOAD.addPhaseOrdering(Event.DEFAULT_PHASE, AFTER_UNLOAD);
+		ServerLevelEvents.UNLOAD.register(BEFORE_UNLOAD, (server, level) -> blocks.unloadingLevels.add(level));
+		ServerLevelEvents.UNLOAD.register(AFTER_UNLOAD, (server, level) -> blocks.unloadingLevels.remove(level));
 		ServerBlockEntityEvents.BLOCK_ENTITY_UNLOAD.register((entity, level) -> {
 			BindingSavedData data = blocks.stores.get(level.getServer());
-			if (data != null) blockEntityRemoved(data, level.dimension(), entity);
+			if (data != null && !blocks.unloadingLevels.contains(level)
+				&& !blocks.unloadingChunks.contains(new ChunkLocation(level, ChunkPos.containing(entity.getBlockPos()))))
+				blockEntityRemoved(data, level.dimension(), entity);
 		});
 		UseBlockCallback.EVENT.register((player, level, hand, hit) ->
 			player instanceof ServerPlayer serverPlayer && level instanceof ServerLevel world
