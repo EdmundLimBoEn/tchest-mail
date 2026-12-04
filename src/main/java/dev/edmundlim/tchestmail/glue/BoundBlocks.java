@@ -107,7 +107,7 @@ public final class BoundBlocks {
 		if (data == null || sessions == null) return;
 		data.prune(id -> sessions.state().group(id) != null, location -> {
 			ServerLevel level = server.getLevel(location.dimension());
-			return level != null && level.isLoaded(location.pos()) ? blockId(level, location.pos()) : null;
+			return level == null ? null : loadedBlockId(level, location.pos());
 		});
 		if (data.isDirty()) server.overworld().getDataStorage().scheduleSave();
 	}
@@ -124,7 +124,8 @@ public final class BoundBlocks {
 			|| hit.getType() != HitResult.Type.BLOCK) return fail(source, Messages.BIND_TARGET_REQUIRED);
 		ServerLevel level = player.level();
 		GlobalPos location = location(level, hit.getBlockPos());
-		Identifier block = blockId(level, location.pos());
+		Identifier block = loadedBlockId(level, location.pos());
+		if (block == null) return fail(source, Messages.BIND_TARGET_INVALID);
 		MailState<ItemStack> state = sessions.state();
 		boolean admin = Permissions.admin(source);
 		var existing = data.resolve(location, block, id -> state.group(id) != null);
@@ -157,7 +158,8 @@ public final class BoundBlocks {
 		if (data == null) return InteractionResult.PASS;
 		MenuSessions sessions = TChestMail.sessions(level.getServer());
 		GlobalPos location = location(level, hit.getBlockPos());
-		Identifier block = blockId(level, location.pos());
+		Identifier block = loadedBlockId(level, location.pos());
+		if (block == null) return InteractionResult.PASS;
 		var binding = data.resolve(location, block, id -> sessions == null || sessions.state().group(id) != null);
 		if (binding == null) return InteractionResult.PASS;
 		Group<ItemStack> group = sessions == null ? null : sessions.state().group(binding.group());
@@ -191,8 +193,12 @@ public final class BoundBlocks {
 		return GlobalPos.of(level.dimension(), pos.immutable());
 	}
 
-	private static Identifier blockId(Level level, BlockPos pos) {
-		return BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock());
+	private static Identifier loadedBlockId(ServerLevel level, BlockPos pos) {
+		if (!level.isInValidBounds(pos)) return null;
+		// Level.getBlockState can renew a loading ticket even when the chunk is already loaded.
+		ChunkPos chunkPos = ChunkPos.containing(pos);
+		var chunk = level.getChunkSource().getChunkNow(chunkPos.x(), chunkPos.z());
+		return chunk == null ? null : BuiltInRegistries.BLOCK.getKey(chunk.getBlockState(pos).getBlock());
 	}
 
 	private static InteractionResult denied(Consumer<Component> feedback, Component message) {

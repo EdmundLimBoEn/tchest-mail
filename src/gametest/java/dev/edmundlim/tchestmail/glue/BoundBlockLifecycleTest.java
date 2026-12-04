@@ -10,6 +10,7 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.TicketStorage;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
@@ -31,6 +32,8 @@ public class BoundBlockLifecycleTest {
 		var pos = helper.absolutePos(new BlockPos(512, 2, 0));
 		var chunk = ChunkPos.containing(pos);
 		var location = GlobalPos.of(level.dimension(), pos);
+		var chunkSource = level.getChunkSource();
+		var tickets = chunkSource.getDataStorage().computeIfAbsent(TicketStorage.TYPE);
 		level.setChunkForced(chunk.x(), chunk.z(), true);
 		BlockEntity original;
 		try {
@@ -44,8 +47,16 @@ public class BoundBlockLifecycleTest {
 
 		helper.startSequence()
 			.thenWaitUntil(() -> {
-				// GameTest ticks can run without spare time for the normal unload queue.
-				level.getChunkSource().tick(() -> true, false);
+				// Let vanilla tick the ticket storage exactly once per server tick.
+				helper.assertTrue(tickets.getTickets(chunk.pack()).isEmpty() && !level.isLoaded(pos),
+					"Waiting for bound chunk tickets to expire");
+			})
+			.thenExecute(() -> {
+				// Flush pending unloads if the fast GameTest loop has no spare tick time.
+				// Unlike another chunk tick, saving does not age tickets.
+				if (!original.isRemoved()) chunkSource.save(true);
+			})
+			.thenWaitUntil(() -> {
 				helper.assertTrue(original.isRemoved() && !level.isLoaded(pos), "Waiting for real chunk eviction");
 			})
 			.thenExecute(() -> {
