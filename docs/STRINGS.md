@@ -1,6 +1,6 @@
 # User-visible strings
 
-All mod-authored feedback and titles live in `glue/Messages.java`. Placeholders below represent runtime arguments; Minecraft's own vanilla command errors are not overridden.
+All mod-authored feedback and titles live in `glue/Messages.java`. Placeholders below represent runtime arguments; Minecraft's own vanilla command errors are not overridden. This inventory includes the optional bound-block commands and interaction feedback.
 
 | Key | Default |
 | --- | --- |

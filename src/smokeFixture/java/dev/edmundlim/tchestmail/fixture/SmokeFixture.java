@@ -5,13 +5,23 @@ import dev.edmundlim.tchestmail.model.Group;
 import dev.edmundlim.tchestmail.model.MailState;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -73,6 +83,26 @@ public final class SmokeFixture implements ModInitializer {
 		return stack;
 	}
 
+	private static BlockPos barrelPosition(ServerPlayer player) {
+		return player.level().getRespawnData().pos().above(3);
+	}
+
+	private static void faceBarrel(ServerPlayer player, BlockPos pos) {
+		player.setPos(pos.getX() - 2.0, pos.getY() - 1.0, pos.getZ() + 0.5);
+		player.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(pos));
+	}
+
+	private static ChestMenu openBarrel(ServerPlayer player) {
+		BlockPos pos = barrelPosition(player);
+		check(player.level().getBlockState(pos).is(Blocks.BARREL), "Bound barrel missing");
+		faceBarrel(player, pos);
+		var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.WEST, pos, false);
+		var result = UseBlockCallback.EVENT.invoker().interact(player, player.level(), InteractionHand.MAIN_HAND, hit);
+		check(result == InteractionResult.SUCCESS_SERVER && player.containerMenu instanceof ChestMenu,
+				"Bound barrel did not open the group chest");
+		return (ChestMenu) player.containerMenu;
+	}
+
 	private static void seed(MailState<ItemStack> state, ServerPlayer owner, ServerPlayer member) throws Exception {
 		check(state.group(GROUP) == null, "Seed world is not fresh");
 		command(owner, "tchest create " + GROUP + " 27");
@@ -82,6 +112,13 @@ public final class SmokeFixture implements ModInitializer {
 		owner.closeContainer();
 		command(owner, "tchest invite SmokeMember " + GROUP);
 		command(member, "tchest accept " + GROUP);
+		BlockPos pos = barrelPosition(owner);
+		check(owner.level().setBlockAndUpdate(pos, Blocks.BARREL.defaultBlockState()), "Could not place barrel");
+		faceBarrel(owner, pos);
+		command(owner, "tchest bind " + GROUP);
+		checkSlot(openBarrel(member), 0, sword());
+		member.closeContainer();
+		LOGGER.info("Seeded and opened bound barrel");
 		commandMenu(owner, "mail send SmokeMember");
 		deposit(owner, 0, mail());
 		deposit(owner, 1, new ItemStack(Items.GOLD_INGOT, 7));
@@ -108,11 +145,12 @@ public final class SmokeFixture implements ModInitializer {
 
 	private static void verify(MailState<ItemStack> state, ServerPlayer owner, ServerPlayer member) throws Exception {
 		assertSaved(state);
-		var chest = commandMenu(member, "tchest open " + GROUP);
+		var chest = openBarrel(member);
 		checkSlot(chest, 0, sword());
 		checkSlot(chest, 1, new ItemStack(Items.DIRT, 32));
 		for (int i = 2; i < 27; i++) checkSlot(chest, i, ItemStack.EMPTY);
 		member.closeContainer();
+		LOGGER.info("Verified persisted bound barrel opens group chest");
 		var inbox = commandMenu(member, "mail inbox");
 		checkSlot(inbox, 0, mail());
 		checkSlot(inbox, 1, new ItemStack(Items.GOLD_INGOT, 7));
