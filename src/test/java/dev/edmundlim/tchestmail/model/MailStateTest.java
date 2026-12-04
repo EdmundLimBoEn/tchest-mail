@@ -38,26 +38,79 @@ class MailStateTest {
 		assertEquals(NO_INVITE, state.accept(member, id, 0));
 		assertEquals(NOT_OWNER, state.invite(outsider, member, id, 0));
 		assertEquals(OK, state.invite(owner, member, id, 0));
-		assertEquals(ALREADY_INVITED, state.invite(owner, member, id, 20));
-		assertEquals(MailState.INVITE_TTL, state.invitesFor(member, 20).getFirst().expiresAt());
-		assertEquals(EXPIRED_INVITE, state.accept(member, id, MailState.INVITE_TTL));
-		assertTrue(state.invitesFor(member, MailState.INVITE_TTL).isEmpty());
-		assertEquals(OK, state.invite(owner, member, id, MailState.INVITE_TTL));
-		assertEquals(OK, state.accept(member, id, 2 * MailState.INVITE_TTL - 1));
-		assertTrue(state.invitesFor(member, MailState.INVITE_TTL).isEmpty());
+		Group<Integer> other = group("Other", 27);
+		assertEquals(NO_INVITE, state.accept(outsider, id, 1));
+		assertEquals(NO_INVITE, state.accept(member, other.id(), 1));
+		assertEquals(OK, state.accept(member, id, 1));
+		assertTrue(state.invitesFor(member, 1).isEmpty());
 		assertEquals(ALREADY_MEMBER, state.invite(owner, member, id, 0));
 		assertEquals(OWNER_CANNOT_LEAVE, state.leave(owner, id));
 		assertEquals(OWNER_CANNOT_KICK, state.kick(outsider, owner, id, true));
 		assertEquals(NOT_MEMBER, state.kick(owner, outsider, id, false));
 		assertEquals(NOT_OWNER, state.kick(outsider, member, id, false));
 		assertEquals(NOT_OWNER, state.disband(member, id, false));
-		assertEquals(OK, state.kick(outsider, member, id, true));
+		assertEquals(OK, state.kick(owner, member, id, false));
+		assertFalse(group.members().contains(member));
 		assertEquals(NO_INVITE, state.accept(member, id, 0));
 		assertEquals(OK, state.invite(owner, member, id, 0));
 		assertEquals(OK, state.accept(member, id, 1));
 		assertEquals(OK, state.leave(member, id));
 		assertEquals(NOT_MEMBER, state.leave(member, id));
 		assertEquals(Set.of(owner), group.members());
+	}
+
+	@Test
+	void inviteExpiresAtOriginalTwentyFourHourDeadline() {
+		long issued = 123_456L;
+		long deadline = issued + 24 * 60 * 60 * 1000L;
+		for (long acceptedAt : List.of(deadline - 1, deadline)) {
+			MailState<Integer> fixture = new MailState<>();
+			assertEquals(OK, fixture.create(owner, "Team", 27));
+			UUID id = fixture.group("Team").id();
+			assertEquals(OK, fixture.invite(owner, member, id, issued));
+			assertEquals(ALREADY_INVITED, fixture.invite(owner, member, id, issued + 60_000));
+			assertEquals(acceptedAt < deadline ? OK : EXPIRED_INVITE, fixture.accept(member, id, acceptedAt));
+			assertEquals(acceptedAt < deadline, fixture.group(id).members().contains(member));
+		}
+	}
+
+	@Test
+	void ownerCanDisbandAndRecoverChestContents() {
+		Group<Integer> group = group("Owned", 27);
+		group.slots().set(4, 17);
+		assertEquals(OK, state.invite(owner, member, group.id(), 0));
+		assertEquals(OK, state.accept(member, group.id(), 1));
+		assertEquals(OK, state.disband(owner, group.id(), false));
+		assertTrue(state.groupsFor(member).isEmpty());
+		assertNull(state.group(group.id()));
+		assertEquals(List.of(17), state.inbox(owner).entries());
+	}
+
+	@Test
+	void oneFreeSlotDoesNotAdmitTwoStacks() {
+		List<Integer> original = Collections.nCopies(65_535, 1);
+		assertTrue(state.deliver(outsider, member, original));
+		assertFalse(state.deliver(owner, member, List.of(5, 11)));
+		assertEquals(original, state.inbox(member).entries());
+		assertEquals(List.of(5, 11), state.inbox(owner).returns());
+	}
+
+	@Test
+	void returnedStacksCanBeWithdrawnAcrossPageBoundary() {
+		assertTrue(state.deliver(outsider, owner, Collections.nCopies(44, 1)));
+		assertTrue(state.deliver(outsider, member, Collections.nCopies(65_536, 1)));
+		assertFalse(state.deliver(owner, member, List.of(5, 11)));
+		Inbox<Integer> inbox = state.inbox(owner);
+		assertEquals(5, inbox.page(0).getLast());
+		assertEquals(List.of(11), inbox.page(1));
+		int taken = inbox.page(0).getLast() - 2;
+		inbox.take(44, 2);
+		assertEquals(2, inbox.page(0).getLast());
+		taken += inbox.page(1).getFirst();
+		inbox.take(45, null);
+		assertEquals(1, inbox.pages());
+		assertEquals(2, inbox.page(0).getLast());
+		assertEquals(44 + 5 + 11, taken + inbox.entries().stream().mapToInt(Integer::intValue).sum());
 	}
 
 	@Test

@@ -54,3 +54,10 @@ jar {
 		rename { "${it}_$projectName" }
 	}
 }
+
+fabricApi.configureTests {
+	createSourceSet = true
+	modId = "tchestmail_test"
+	enableGameTests = true
+	enableClientGameTests = false
+}
