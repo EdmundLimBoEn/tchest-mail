@@ -46,3 +46,10 @@ All mod-authored feedback and titles live in `glue/Messages.java`. Placeholders 
 | mailReturned | Recipient inbox full; {count} stacks returned to your inbox. |
 | mailPending | You have {count} mail stacks pending. Use /mail. |
 | CURSOR_RETURNED | Cursor item returned to your inbox. |
+| BINDINGS_UNAVAILABLE | Block bindings are unavailable. |
+| BIND_TARGET_REQUIRED | Look at a block first. |
+| BIND_TARGET_INVALID | Only barrels, chests and trapped chests can be bound. |
+| ALREADY_BOUND | Block already bound. Unbind it first. |
+| NOT_BOUND | Block is not bound. |
+| BLOCK_BOUND | Block bound to group. |
+| BLOCK_UNBOUND | Block unbound. |

@@ -1,5 +1,6 @@
 package dev.edmundlim.tchestmail;
 
+import dev.edmundlim.tchestmail.glue.BoundBlocks;
 import dev.edmundlim.tchestmail.glue.MailCommands;
 import dev.edmundlim.tchestmail.glue.MenuSessions;
 import dev.edmundlim.tchestmail.glue.TeamCommands;
@@ -57,5 +58,6 @@ public class TChestMail implements ModInitializer {
 			if (sessions != null) sessions.stop();
 		});
 		ServerLifecycleEvents.SERVER_STOPPED.register(SESSIONS::remove);
+		BoundBlocks.register();
 	}
 }
