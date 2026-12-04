@@ -3,6 +3,36 @@
 Server-side Fabric mod for Minecraft 26.3: **team ender chests** (`/tchest`) and **item mail** (`/mail`).
 Vanilla clients join with nothing installed. Personal ender chests are never touched.
 
-Status: scaffold. See `docs/BRIEF.md` for the spec.
+Install the mod jar and Fabric API on the server. Targets: Minecraft 26.3, Fabric Loader 0.20.1, Fabric API 0.168.0+26.3, Java 25. MIT.
 
-Targets: Minecraft 26.3, Fabric Loader 0.20.1 (runs on 0.19.5+), Fabric API 0.168.0+26.3, Java 25. MIT.
+## Team chests
+
+- `/tchest create <name> [27|54]` creates a group with 27 slots by default.
+- `/tchest invite <player> [group]` invites a previously joined player (owner only).
+- `/tchest accept [group]` accepts an invite within 24 hours.
+- `/tchest open [group]` opens the shared chest.
+- `/tchest leave [group]` leaves a group. Owners must disband instead.
+- `/tchest kick <player> [group]` removes a member (owner or admin).
+- `/tchest disband [group]` closes the group's menus and returns all remaining items to the owner's inbox (owner or admin).
+- `/tchest list` lists your groups, or all groups for an admin.
+
+Omit a group name only when exactly one eligible group or invitation exists. Names are case-insensitive; quote names containing spaces.
+Admins can name any group to open, kick or disband. Multiple players can use the same chest at once.
+
+## Item mail
+
+- `/mail send <player>` opens a private staging chest. Closing it sends its contents; disconnect and graceful server shutdown also settle the draft. Unknown recipients and self-send are rejected.
+- `/mail` or `/mail inbox` opens your mailbox; click or shift-click to transfer as much of a stack as fits in your inventory, or right-click for half. Use the arrows to change pages and the paper to refresh/repack the current page.
+- `/mail admin view <player>` views another player's inbox without withdrawal rights.
+
+Mail may be sent to previously joined offline players. Each inbox has 45 stacks per page and a normal arrival limit of 65,536 stacks. A batch that cannot fit is returned in full to the sender's durable returns, visible alongside normal mail without an admission cap. The cursor is yours; any remainder that cannot fit in your inventory goes to your returns. You receive a notification of incoming mail while online and pending mail on join.
+
+## Permissions and compatibility
+
+Gamemaster permission (vanilla level 2) is the default admin override. If fabric-permissions-api is installed, the nodes `tchestmail.admin`, `tchestmail.create`, and `tchestmail.mail` use its decisions, including explicit denials. Creation and mail are available to players by default.
+
+If EasyAuth and LuckPerms are both installed, access requires the live `easyauth:authenticated=true` context. With EasyAuth alone, this mod relies on EasyAuth's own command and interaction restrictions: keep both command roots off its pre-login allowlist. This is a known gap when the live context is unavailable.
+
+World data is stored in the overworld's saved data. Invalid or unrecognized payloads disable these commands rather than overwriting existing data. Graceful shutdown settles open drafts and saves; an abrupt hard crash has the usual limits of independent player/world saves.
+
+See [spec](docs/BRIEF.md), [design](docs/DESIGN.md), and [strings](docs/STRINGS.md).
