@@ -41,7 +41,9 @@ Mail may be sent to online players and offline players who have joined since thi
 
 Gamemaster permission (vanilla level 2) is the default admin override. If fabric-permissions-api is installed, the nodes `tchestmail.admin`, `tchestmail.create`, and `tchestmail.mail` use its decisions, including explicit denials. Creation and mail are available to players by default.
 
-If EasyAuth and LuckPerms are both installed, access requires the live `easyauth:authenticated=true` context. With EasyAuth alone, this mod relies on EasyAuth's own command and interaction restrictions: keep both command roots off its pre-login allowlist. This is a known gap when the live context is unavailable.
+If AuthCore is installed (Fabric mod id `authcore`), `/tchest` and `/mail` and any team-chest or mail menu action are refused until the player is authenticated. The check uses AuthCore 1.0.2's public API, `in.potenfyr.authcore.api.AuthCoreApi.isEnabled()` and `AuthCoreApi.isAuthenticated(UUID)` (source tag v1.0.2). A missing user, an AuthCore that has not finished starting, or any error reading that API is treated as not logged in (fail closed). Operators are not exempt.
+
+If EasyAuth and LuckPerms are both installed (and AuthCore is not), access requires the live `easyauth:authenticated=true` context. With EasyAuth alone, this mod relies on EasyAuth's own command and interaction restrictions: keep both command roots off its pre-login allowlist. This is a known gap when the live context is unavailable.
 
 World data is stored in the overworld's saved data. Invalid or unrecognized payloads disable these commands rather than overwriting existing data. Graceful shutdown settles open drafts and saves; an abrupt hard crash has the usual limits of independent player/world saves.
 
