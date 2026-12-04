@@ -61,3 +61,17 @@ fabricApi.configureTests {
 	enableGameTests = true
 	enableClientGameTests = false
 }
+
+sourceSets {
+	smokeFixture {
+		compileClasspath += main.output + main.compileClasspath
+	}
+	gametest {
+		java.srcDir 'src/smokeFixture/java'
+	}
+}
+
+tasks.register('smokeFixtureJar', Jar) {
+	archiveClassifier = 'fixture'
+	from sourceSets.smokeFixture.output
+}

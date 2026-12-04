@@ -2,7 +2,6 @@ name: build
 on:
   pull_request:
   push:
-    branches: [main]
 
 jobs:
   build:
@@ -14,9 +13,57 @@ jobs:
         with:
           java-version: '25'
           distribution: 'microsoft'
-      - run: chmod +x ./gradlew
-      - run: ./gradlew build
+      - run: ./gradlew build test
       - uses: actions/upload-artifact@v7
         with:
           name: tchest-mail-jar
-          path: build/libs/*.jar
+          path: |
+            build/libs/tchest-mail-*.jar
+            !build/libs/*-sources.jar
+            !build/libs/*-test.jar
+            !build/libs/*-tests.jar
+            !build/libs/*-fixture.jar
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-reports
+          path: |
+            build/reports/tests/
+            build/test-results/
+
+  gametest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - run: ./gradlew runGameTest
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: gametest-logs
+          path: build/run/gameTest/logs/
+
+  server-smoke:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - uses: actions/download-artifact@v7
+        with:
+          name: tchest-mail-jar
+          path: build/libs/
+      - run: ./gradlew smokeFixtureJar
+      - run: SMOKE_FIXTURE_JAR="$(find build/libs -name '*-fixture.jar')" scripts/server-smoke.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: server-smoke
+          path: build/smoke/
