@@ -66,20 +66,48 @@ class StateCodecsTest {
 
 	@Test
 	void v0MigratesOnlyRecognizedShapeAndReencodesCurrentVersion() {
-		UUID owner = UUID.randomUUID();
-		MailSavedData source = new MailSavedData();
-		source.state().create(owner, "Old", 27);
-		source.state().group("Old").slots().set(3, new ItemStack(Items.APPLE, 4));
-		source.state().deliver(owner, owner, List.of(new ItemStack(Items.DIAMOND, 2)));
-		CompoundTag old = (CompoundTag) MailSavedData.CODEC.encodeStart(ops, source).getOrThrow();
+		UUID owner = UUID.fromString("00000000-0000-0000-0000-000000000001");
+		UUID groupId = UUID.fromString("00000000-0000-0000-0000-000000000002");
+		CompoundTag old = new CompoundTag();
 		old.putInt("version", 0);
-		for (String key : List.of("invites", "drafts", "returns", "known_names")) old.remove(key);
+		CompoundTag group = new CompoundTag();
+		group.putString("id", groupId.toString());
+		group.putString("name", "Old");
+		group.putString("owner", owner.toString());
+		ListTag members = new ListTag();
+		members.add(StringTag.valueOf(owner.toString()));
+		group.put("members", members);
+		ListTag slots = new ListTag();
+		for (int i = 0; i < 27; i++) slots.add(new CompoundTag());
+		CompoundTag apple = new CompoundTag();
+		apple.putString("id", "minecraft:apple");
+		apple.putInt("count", 4);
+		slots.set(3, apple);
+		group.put("slots", slots);
+		ListTag groups = new ListTag();
+		groups.add(group);
+		old.put("groups", groups);
+		CompoundTag inboxes = new CompoundTag();
+		ListTag mail = new ListTag();
+		CompoundTag diamond = new CompoundTag();
+		diamond.putString("id", "minecraft:diamond");
+		diamond.putInt("count", 2);
+		mail.add(diamond);
+		inboxes.put(owner.toString(), mail);
+		old.put("inboxes", inboxes);
 		var migrated = MailSavedData.CODEC.parse(ops, old).getOrThrow();
 		assertTrue(migrated.isDirty());
 		assertEquals(4, migrated.state().group("Old").slots().get(3).getCount());
 		assertEquals(2, migrated.state().inbox(owner).mail().getFirst().getCount());
 		assertTrue(migrated.state().invites().isEmpty());
-		assertEquals(MailSavedData.CODEC.encodeStart(ops, source).getOrThrow(), MailSavedData.CODEC.encodeStart(ops, migrated).getOrThrow());
+		assertEquals(groupId, migrated.state().group("Old").id());
+		assertEquals(owner, migrated.state().group("Old").owner());
+		CompoundTag current = (CompoundTag) MailSavedData.CODEC.encodeStart(ops, migrated).getOrThrow();
+		assertEquals(1, current.getIntOr("version", -1));
+		var reopened = MailSavedData.CODEC.parse(ops, current).getOrThrow();
+		assertFalse(reopened.isDirty());
+		assertEquals(4, reopened.state().group(groupId).slots().get(3).getCount());
+		assertEquals(2, reopened.state().inbox(owner).mail().getFirst().getCount());
 		old.put("invites", new ListTag());
 		assertTrue(MailSavedData.CODEC.parse(ops, old).resultOrPartial().isEmpty());
 	}

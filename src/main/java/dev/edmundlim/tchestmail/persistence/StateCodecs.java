@@ -5,13 +5,16 @@ import com.mojang.serialization.*;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.edmundlim.tchestmail.model.*;
 
+import java.math.BigDecimal;
 import java.util.*;
 
 public final class StateCodecs {
 	public static final int VERSION = 1;
 	private static final Codec<UUID> UUID_CODEC = Codec.STRING.comapFlatMap(value -> {
 		try {
-			return DataResult.success(UUID.fromString(value));
+			UUID uuid = UUID.fromString(value);
+			if (!uuid.toString().equals(value)) throw new IllegalArgumentException("Noncanonical UUID");
+			return DataResult.success(uuid);
 		} catch (IllegalArgumentException e) {
 			return DataResult.error(() -> "Invalid UUID: " + value);
 		}
@@ -106,7 +109,31 @@ public final class StateCodecs {
 				mail.optionalFieldOf("returns").forGetter(Payload::returns),
 				Codec.unboundedMap(Codec.STRING, UUID_CODEC).optionalFieldOf("known_names").forGetter(Payload::names)
 		).apply(i, Payload::new));
-		return strict(payload).comapFlatMap(Payload::decode, Payload::encode);
+		Codec<Decoded<S>> decoded = strict(payload).comapFlatMap(Payload::decode, Payload::encode);
+		return Codec.of(decoded, new Decoder<>() {
+			@Override
+			public <T> DataResult<Pair<Decoded<S>, T>> decode(DynamicOps<T> ops, T input) {
+				return ops.getMap(input).flatMap(map -> {
+					T raw = map.get("version");
+					if (raw == null) return DataResult.error(() -> "Missing version");
+					return ops.getNumberValue(raw).flatMap(number -> {
+						int version;
+						try {
+							version = new BigDecimal(number.toString()).intValueExact();
+						} catch (ArithmeticException | NumberFormatException e) {
+							return DataResult.error(() -> "Invalid payload version: " + number);
+						}
+						if (version == 0) {
+							Set<String> keys = new HashSet<>();
+							map.entries().forEach(entry -> ops.getStringValue(entry.getFirst()).result().ifPresent(keys::add));
+							if (!keys.equals(Set.of("version", "groups", "inboxes")) || map.entries().count() != 3)
+								return DataResult.error(() -> "Unrecognized legacy payload fields");
+						}
+						return decoded.decode(ops, input);
+					});
+				});
+			}
+		});
 	}
 
 	// SavedDataStorage accepts partial decode results; reject them before model construction.

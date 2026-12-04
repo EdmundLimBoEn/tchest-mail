@@ -41,6 +41,10 @@ public final class MailSavedData extends SavedData {
 	public static MailSavedData load(MinecraftServer server) {
 		SavedDataStorage storage = server.overworld().getDataStorage();
 		Path dataDir = DimensionType.getStorageFolder(Level.OVERWORLD, server.getWorldPath(LevelResource.ROOT)).resolve("data");
+		return load(storage, dataDir);
+	}
+
+	static MailSavedData load(SavedDataStorage storage, Path dataDir) {
 		Path file = TYPE.id().withSuffix(".dat").resolveAgainst(dataDir);
 		MailSavedData saved = loadGuarded(file, () -> storage.get(TYPE), () -> storage.computeIfAbsent(TYPE));
 		if (saved == null) {
