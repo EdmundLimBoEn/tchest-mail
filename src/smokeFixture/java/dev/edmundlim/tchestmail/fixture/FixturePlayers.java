@@ -18,14 +18,20 @@ import java.util.UUID;
 public final class FixturePlayers {
 	private FixturePlayers() {}
 
+	public record ConnectedPlayer(ServerPlayer player, EmbeddedChannel channel) {}
+
 	public static ServerPlayer connect(ServerLevel level, UUID id, String name) {
+		return connectWithChannel(level, id, name).player();
+	}
+
+	public static ConnectedPlayer connectWithChannel(ServerLevel level, UUID id, String name) {
 		var server = level.getServer();
 		var cookie = CommonListenerCookie.createInitial(new GameProfile(id, name), false);
 		var player = new ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation());
 		var connection = new Connection(PacketFlow.SERVERBOUND);
-		new EmbeddedChannel(connection);
+		var channel = new EmbeddedChannel(connection);
 		server.getPlayerList().placeNewPlayer(connection, player, cookie);
-		return player;
+		return new ConnectedPlayer(player, channel);
 	}
 
 	public static void command(ServerPlayer player, String command) throws CommandSyntaxException {
@@ -59,6 +65,10 @@ public final class FixturePlayers {
 
 	public static void checkSlot(AbstractContainerMenu menu, int slot, ItemStack expected) {
 		check(ItemStack.matches(expected, menu.getSlot(slot).getItem()), "Unexpected stack in menu slot " + slot);
+	}
+
+	public static void checkEmptyInbox(AbstractContainerMenu menu) {
+		for (int i = 0; i < 45; i++) checkSlot(menu, i, ItemStack.EMPTY);
 	}
 
 	public static void checkInventory(ServerPlayer player, ItemStack... expected) {

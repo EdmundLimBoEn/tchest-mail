@@ -120,6 +120,9 @@ public final class SmokeFixture implements ModInitializer {
 		inbox.clicked(1, 0, ContainerInput.QUICK_MOVE, member);
 		check(state.inbox(MEMBER).size() == 0, "Mail remained after take-out");
 		member.closeContainer();
+		checkEmptyInbox(commandMenu(member, "mail inbox"));
+		check(state.inbox(MEMBER).size() == 0, "Closing inbox credited mail back");
+		member.closeContainer();
 		checkInventory(member, mail(), new ItemStack(Items.GOLD_INGOT, 7));
 		checkInventory(owner);
 		LOGGER.info("Verified persisted membership, 2 chest stacks, 2 mail stacks/components; withdrew mail exactly once");

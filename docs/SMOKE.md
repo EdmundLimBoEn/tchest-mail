@@ -19,13 +19,20 @@ runs it independently.
 
 The test mod in `src/gametest` drives the real registered commands and
 menus using named survival players with embedded connections. The tests
-cover shared storage visibility and consecutive withdrawals against the
-same slot, kick closing the kicked member's menu and preserving the
-cursor stack, rejection of stale clicks after kick, and a fresh
-SavedDataStorage read after closing the chest and saving. Mail tests
-send a draft through the staging menu and withdraw it from the recipient's
-inbox. The existing tests cover partial/full-inventory withdrawals,
-orphan draft recovery exactly once, and waiting for queued shutdown saves.
+cover shared storage visibility, a client-facing slot update to the second
+viewer's embedded connection, consecutive withdrawals against the same slot,
+kick closing the kicked member's menu and preserving the cursor stack, and
+rejection of stale clicks after kick. The close-save check drains earlier
+requests, makes a final edit and closes the chest. It runs the production
+tick handler and waits for its queued write without scheduling a save from
+the test before reading the disk state through a fresh SavedDataStorage.
+
+Mail tests cover staging delivery, withdrawal followed by reopening an empty
+inbox with exactly one payout in inventory, disconnect during staging with
+repeated cleanup, cursor returns when inventory is full, and a read-only
+admin's attempted withdrawal. Other tests cover partial/full-inventory
+withdrawals, orphan draft recovery exactly once, waiting for queued shutdown
+saves, and synchronous joined-name lookup.
 
 The concurrency test deliberately runs both actions in the same server
 tick: Minecraft applies menu clicks serially on its server thread. It
@@ -53,8 +60,8 @@ writing the model directly.
   player inventories before emitting `TCHESTMAIL_SMOKE_SEED_OK`.
 - `verify`: reopen the same group and recipient inbox by their fixed
   UUIDs in the restarted world, assert exact counts, components and no
-  extra stacks, take the mail and check the recipient's inventory and empty
-  inbox before emitting `TCHESTMAIL_SMOKE_VERIFY_OK`.
+  extra stacks, take the mail, close and reopen the inbox, and verify
+  it is empty and the recipient still has exactly one payout before emitting `TCHESTMAIL_SMOKE_VERIFY_OK`.
 
 Both phases issue stdin `help tchest` and `help mail`; the first also
 issues `save-all flush`. Each phase finishes with `stop`. The script
@@ -84,54 +91,59 @@ the normal JVM and the default timeout.
 ```bash
 export JAVA_HOME="$HOME/.jdks/jdk-25.0.5.1+2"
 export PATH="$JAVA_HOME/bin:$PATH"
-export JAVA_TOOL_OPTIONS='-XX:ActiveProcessorCount=2'
-./gradlew --offline --max-workers=2 smokeFixtureJar build test runGameTest
 export JAVA_TOOL_OPTIONS='-XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1'
+./gradlew --offline --max-workers=2 smokeFixtureJar build test runGameTest
 SMOKE_TIMEOUT_SECONDS=900 SMOKE_FIXTURE_JAR=build/libs/tchest-mail-0.1.0-fixture.jar scripts/server-smoke.sh
 ```
 
-Gradle finished successfully; all 25 JUnit tests and all six required
+Gradle finished successfully; all 23 JUnit tests and all 10 required
 GameTests passed. The installable jar is `tchest-mail-0.1.0.jar`, with no
 fixture or GameTest classes (verified using `jar tf`).
 
 ```text
-[11:08:36] [Server thread/INFO] (Minecraft) All 6 required tests passed :)
-BUILD SUCCESSFUL in 10m 28s
+[11:58:42] [Server thread/INFO] (Minecraft) All 10 required tests passed :)
+BUILD SUCCESSFUL in 5m 3s
 ```
+
+Mutation check: temporarily credit every inbox withdrawal back on close.
+The GameTest failed in the reopened inbox at slot 0, and the dedicated
+verify boot emitted `TCHESTMAIL_SMOKE_FAIL Unexpected stack in menu slot 0`
+and exited 1 after a successful seed and restart. The mutation was reverted
+before rebuilding and running the successful verification below.
 
 Dedicated server excerpt from `build/smoke/excerpt.txt`:
 
 ```text
 [seed launch] timeout --kill-after=10s 900 /home/edmundlim/.jdks/jdk-25.0.5.1+2/bin/java -Xms512M -Xmx2G -Dtchestmail.smoke.phase=seed -jar server.jar nogui
-[11:15:42] [Server thread/INFO]: Done (11.667s)! For help, type "help"
+[11:57:55] [Server thread/INFO]: Done (4.083s)! For help, type "help"
 PASS [seed]: dedicated server ready
 	- tchestmail 0.1.0
 PASS [seed]: release mod loaded
 [seed stdin] help tchest
-[11:15:45] [Server thread/INFO]: System chat: /tchest list
+[11:57:57] [Server thread/INFO]: System chat: /tchest list
 PASS [seed]: tchest root registered
 [seed stdin] help mail
-[11:15:56] [Server thread/INFO]: System chat: /mail [inbox]
+[11:58:06] [Server thread/INFO]: System chat: /mail [inbox]
 PASS [seed]: mail root registered
-[11:15:56] [Server thread/INFO]: TCHESTMAIL_SMOKE_SEED_OK
+[11:58:06] [Server thread/INFO]: TCHESTMAIL_SMOKE_SEED_OK
 PASS [seed]: fixture seeded state
 [seed stdin] save-all flush
-[11:16:14] [Server thread/INFO]: System chat: Saved the game
+[11:58:26] [Server thread/INFO]: System chat: Saved the game
 PASS [seed]: world save completed
 [seed stdin] stop
 PASS [seed]: clean shutdown
 [verify launch] timeout --kill-after=10s 900 /home/edmundlim/.jdks/jdk-25.0.5.1+2/bin/java -Xms512M -Xmx2G -Dtchestmail.smoke.phase=verify -jar server.jar nogui
-[11:20:25] [Server thread/INFO]: Done (4.786s)! For help, type "help"
+[12:00:24] [Server thread/INFO]: Done (5.048s)! For help, type "help"
 PASS [verify]: dedicated server ready
 	- tchestmail 0.1.0
 PASS [verify]: release mod loaded
 [verify stdin] help tchest
-[11:20:28] [Server thread/INFO]: System chat: /tchest list
+[12:00:25] [Server thread/INFO]: System chat: /tchest list
 PASS [verify]: tchest root registered
 [verify stdin] help mail
-[11:20:39] [Server thread/INFO]: System chat: /mail [inbox]
+[12:00:30] [Server thread/INFO]: System chat: /mail [inbox]
 PASS [verify]: mail root registered
-[11:20:39] [Server thread/INFO]: TCHESTMAIL_SMOKE_VERIFY_OK
+[12:00:30] [Server thread/INFO]: TCHESTMAIL_SMOKE_VERIFY_OK
 PASS [verify]: fixture verified persisted state
 [verify stdin] stop
 PASS [verify]: clean shutdown
