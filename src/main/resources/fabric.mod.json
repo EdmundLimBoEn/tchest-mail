@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "tchestmail",
+	"version": "${version}",
+	"name": "TChest Mail",
+	"description": "Server-side team ender chests and item mail. Vanilla clients can join with nothing installed.",
+	"authors": [
+		"Edmund Lim"
+	],
+	"contact": {
+		"sources": "https://github.com/EdmundLimBoEn/tchest-mail"
+	},
+	"license": "MIT",
+	"environment": "server",
+	"entrypoints": {
+		"main": [
+			"dev.edmundlim.tchestmail.TChestMail"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
