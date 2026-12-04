@@ -15,6 +15,10 @@ Install the mod jar and Fabric API on the server. Targets: Minecraft 26.3, Fabri
 - `/tchest kick <player> [group]` removes a member (owner or admin).
 - `/tchest disband [group]` closes the group's menus and returns all remaining items to the owner's inbox (owner or admin).
 - `/tchest list` lists your groups, or all groups for an admin.
+- `/tchest bind [group]` binds the vanilla block you are looking at to a group (owner/admin); right-click with the main hand to open the team chest. Ender chests cannot be bound.
+- `/tchest unbind` removes the targeted binding (owner/admin).
+
+A binding belongs to a position in a particular dimension and the group's immutable ID. Breaking the block or changing its block type removes the binding; disbanding removes all its bindings. The underlying barrel/chest inventory and hopper interactions remain independent of the team inventory. Bindings are saved separately; no block entities are modified.
 
 Omit a group name only when exactly one eligible group or invitation exists. Names are case-insensitive; quote names containing spaces.
 Admins can name any group to open, kick or disband. Multiple players can use the same chest at once.

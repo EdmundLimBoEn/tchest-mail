@@ -19,6 +19,14 @@ public final class Messages {
 	public static final Component INVITE_ACCEPTED = Component.literal("Invite accepted.");
 	public static final Component MEMBER_KICKED = Component.literal("Member removed.");
 
+	public static final Component BINDINGS_UNAVAILABLE = Component.literal("Block bindings are unavailable.");
+	public static final Component BIND_TARGET_REQUIRED = Component.literal("Look at a block first.");
+	public static final Component BIND_TARGET_INVALID = Component.literal("That block cannot be bound.");
+	public static final Component ALREADY_BOUND = Component.literal("Block already bound. Unbind it first.");
+	public static final Component NOT_BOUND = Component.literal("Block is not bound.");
+	public static final Component BLOCK_BOUND = Component.literal("Block bound to group.");
+	public static final Component BLOCK_UNBOUND = Component.literal("Block unbound.");
+
 	public static Component groupList(java.util.List<String> names) {
 		return Component.literal(names.isEmpty() ? "No groups." : "Groups: " + String.join(", ", names));
 	}
