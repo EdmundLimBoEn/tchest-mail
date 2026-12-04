@@ -1,0 +1,126 @@
+package dev.edmundlim.tchestmail.model;
+
+import org.junit.jupiter.api.Test;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static dev.edmundlim.tchestmail.model.MailState.Result.*;
+
+class MailStateTest {
+	private final UUID owner = UUID.randomUUID();
+	private final UUID member = UUID.randomUUID();
+	private final UUID outsider = UUID.randomUUID();
+	private final MailState<Integer> state = new MailState<>();
+
+	private Group<Integer> group(String name, int size) {
+		assertEquals(OK, state.create(owner, name, size));
+		return state.group(name);
+	}
+
+	@Test
+	void creationUsesUniqueCaseFoldedNamesAndFixedSizes() {
+		assertEquals(INVALID_SIZE, state.create(owner, "bad", 28));
+		assertEquals(INVALID_NAME, state.create(owner, " ", 27));
+		Group<Integer> first = group("First", 27);
+		Group<Integer> second = group("Second", 54);
+		assertEquals(DUPLICATE_NAME, state.create(member, "FIRST", 54));
+		assertSame(first, state.group("first"));
+		assertEquals(27, first.slots().size());
+		assertEquals(54, second.slots().size());
+		assertThrows(UnsupportedOperationException.class, () -> first.slots().add(3));
+		assertEquals(Set.of(first, second), Set.copyOf(state.groupsFor(owner)));
+		assertTrue(state.groupsFor(member).isEmpty());
+	}
+
+	@Test
+	void membershipRequiresLiveInvitationAndOwnerAuthority() {
+		Group<Integer> group = group("Team", 27);
+		UUID id = group.id();
+		assertEquals(NO_INVITE, state.accept(member, id, 0));
+		assertEquals(NOT_OWNER, state.invite(outsider, member, id, 0));
+		assertEquals(OK, state.invite(owner, member, id, 0));
+		assertEquals(ALREADY_INVITED, state.invite(owner, member, id, 20));
+		assertEquals(MailState.INVITE_TTL, state.invitesFor(member, 20).getFirst().expiresAt());
+		assertEquals(EXPIRED_INVITE, state.accept(member, id, MailState.INVITE_TTL));
+		assertTrue(state.invitesFor(member, MailState.INVITE_TTL).isEmpty());
+		assertEquals(OK, state.invite(owner, member, id, MailState.INVITE_TTL));
+		assertEquals(OK, state.accept(member, id, 2 * MailState.INVITE_TTL - 1));
+		assertTrue(state.invitesFor(member, MailState.INVITE_TTL).isEmpty());
+		assertEquals(ALREADY_MEMBER, state.invite(owner, member, id, 0));
+		assertEquals(OWNER_CANNOT_LEAVE, state.leave(owner, id));
+		assertEquals(OWNER_CANNOT_KICK, state.kick(outsider, owner, id, true));
+		assertEquals(NOT_MEMBER, state.kick(owner, outsider, id, false));
+		assertEquals(NOT_OWNER, state.kick(outsider, member, id, false));
+		assertEquals(NOT_OWNER, state.disband(member, id, false));
+		assertEquals(OK, state.kick(outsider, member, id, true));
+		assertEquals(NO_INVITE, state.accept(member, id, 0));
+		assertEquals(OK, state.invite(owner, member, id, 0));
+		assertEquals(OK, state.accept(member, id, 1));
+		assertEquals(OK, state.leave(member, id));
+		assertEquals(NOT_MEMBER, state.leave(member, id));
+		assertEquals(Set.of(owner), group.members());
+	}
+
+	@Test
+	void disbandReturnsEveryOccupiedSlotToOwnerNotAdmin() {
+		Group<Integer> group = group("Team", 54);
+		group.slots().set(0, 8);
+		group.slots().set(53, 12);
+		assertEquals(OK, state.invite(owner, member, group.id(), 0));
+		assertEquals(OK, state.disband(outsider, group.id(), true));
+		assertNull(state.group(group.id()));
+		assertTrue(state.invites().isEmpty());
+		assertEquals(List.of(8, 12), state.inbox(owner).entries());
+		assertTrue(state.inbox(outsider).entries().isEmpty());
+		assertTrue(group.slots().stream().allMatch(Objects::isNull));
+	}
+
+	@Test
+	void pagesAndPartialTakesPreserveCountsAcrossBoundaries() {
+		List<Integer> batch = Collections.nCopies(91, 10);
+		assertTrue(state.deliver(owner, member, batch));
+		Inbox<Integer> inbox = state.inbox(member);
+		assertEquals(3, inbox.pages());
+		assertEquals(45, inbox.page(0).size());
+		assertEquals(45, inbox.page(1).size());
+		assertEquals(1, inbox.page(2).size());
+		long revision = inbox.revision();
+		inbox.take(44, 3);
+		inbox.take(45, null);
+		assertTrue(inbox.revision() > revision);
+		assertEquals(2, inbox.pages());
+		assertEquals(893, inbox.entries().stream().mapToInt(Integer::intValue).sum());
+		assertEquals(3, inbox.page(0).getLast());
+	}
+
+	@Test
+	void overflowReturnsWholeBatchEvenWhenSenderAndOfflineOwnerAreFull() {
+		List<Integer> full = Collections.nCopies(Inbox.CAPACITY, 1);
+		assertTrue(state.deliver(outsider, member, full));
+		assertTrue(state.deliver(outsider, owner, full));
+		assertFalse(state.deliver(owner, member, List.of(5, 11)));
+		Group<Integer> group = group("Team", 27);
+		group.slots().set(12, 13);
+		assertEquals(OK, state.disband(outsider, group.id(), true));
+		assertEquals(full, state.inbox(member).mail());
+		assertEquals(full, state.inbox(owner).mail());
+		assertEquals(List.of(5, 11, 13), state.inbox(owner).returns());
+		assertEquals(Inbox.CAPACITY + 3, state.inbox(owner).size());
+	}
+
+	@Test
+	void draftSettlementIsExactlyOnceAndNamesTrackRenameAndReassignment() {
+		Draft<Integer> draft = state.beginDraft(owner, member);
+		draft.slots().set(5, 16);
+		state.settleOrphanDrafts();
+		state.settleOrphanDrafts();
+		assertFalse(state.settleDraft(draft.id()));
+		assertEquals(List.of(16), state.inbox(member).entries());
+		assertTrue(state.drafts().isEmpty());
+		state.recordPlayer(owner, "Old");
+		state.recordPlayer(owner, "New");
+		assertNull(state.knownPlayer("old"));
+		assertEquals(owner, state.knownPlayer("NEW"));
+		state.recordPlayer(member, "new");
+		assertEquals(member, state.knownPlayer("New"));
+	}
+}
