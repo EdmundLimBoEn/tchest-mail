@@ -2,6 +2,7 @@ package dev.edmundlim.tchestmail.persistence;
 
 import dev.edmundlim.tchestmail.TestBootstrap;
 import dev.edmundlim.tchestmail.model.MailState;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -95,6 +96,28 @@ class BindingSavedDataTest {
 		assertTrue(data.bind(overworld, BARREL, group));
 		assertNull(data.resolve(overworld, ENDER_CHEST, id -> true));
 		assertNull(data.resolve(overworld, BARREL, id -> true));
+	}
+
+	@Test
+	void onlyVanillaContainersWithConsumingClientInteractionAreBindable() {
+		for (String path : List.of("barrel", "chest", "trapped_chest"))
+			assertTrue(BindingSavedData.bindable(Identifier.withDefaultNamespace(path)));
+		for (String path : List.of("stone", "air", "ender_chest", "furnace", "crafting_table"))
+			assertFalse(BindingSavedData.bindable(Identifier.withDefaultNamespace(path)));
+		assertFalse(BindingSavedData.bindable(Identifier.fromNamespaceAndPath("other", "barrel")));
+	}
+
+	@Test
+	void unloadedChunkDoesNotInvalidateBindingWhenSameContainerReloads() {
+		var data = new BindingSavedData();
+		UUID group = UUID.randomUUID();
+		assertTrue(data.bind(overworld, BARREL, group));
+		data.setDirty(false);
+		data.prune(id -> true, pos -> null);
+		assertFalse(data.isDirty());
+		data.prune(id -> true, pos -> BARREL);
+		assertEquals(group, data.resolve(overworld, BARREL, id -> true).group());
+		assertFalse(data.isDirty());
 	}
 
 	@Test

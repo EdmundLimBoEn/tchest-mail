@@ -57,8 +57,8 @@ public final class BindingSavedData extends SavedData {
 
 	public static boolean bindable(Identifier block) {
 		return block != null && Identifier.DEFAULT_NAMESPACE.equals(block.getNamespace())
-			&& !switch (block.getPath()) {
-				case "ender_chest", "air", "cave_air", "void_air" -> true;
+			&& switch (block.getPath()) {
+				case "barrel", "chest", "trapped_chest" -> true;
 				default -> false;
 			};
 	}

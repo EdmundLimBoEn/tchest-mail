@@ -9,7 +9,11 @@ import dev.edmundlim.tchestmail.persistence.BindingSavedData;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerBlockEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
@@ -21,6 +25,7 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -28,6 +33,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
@@ -57,9 +63,18 @@ public final class BoundBlocks {
 				if (data != null) data.unbind(location(world, pos));
 			}
 		});
+		// Fabric 26.3 fires this on removal/replacement, not LevelChunk.clearAllBlockEntities on chunk eviction.
+		ServerBlockEntityEvents.BLOCK_ENTITY_UNLOAD.register((entity, level) -> {
+			BindingSavedData data = blocks.stores.get(level.getServer());
+			if (data != null) blockEntityRemoved(data, level.dimension(), entity);
+		});
 		UseBlockCallback.EVENT.register((player, level, hand, hit) ->
 			player instanceof ServerPlayer serverPlayer && level instanceof ServerLevel world
 				? blocks.use(serverPlayer, world, hand, hit) : InteractionResult.PASS);
+	}
+
+	static void blockEntityRemoved(BindingSavedData data, ResourceKey<Level> dimension, BlockEntity entity) {
+		data.unbind(GlobalPos.of(dimension, entity.getBlockPos()));
 	}
 
 	private void tick(MinecraftServer server) {
@@ -120,17 +135,32 @@ public final class BoundBlocks {
 		GlobalPos location = location(level, hit.getBlockPos());
 		Identifier block = blockId(level, location.pos());
 		var binding = data.resolve(location, block, id -> sessions == null || sessions.state().group(id) != null);
-		if (binding == null || !BindingSavedData.bindable(block)) return InteractionResult.PASS;
-		if (hand != InteractionHand.MAIN_HAND) return InteractionResult.FAIL;
-		if (player.isSpectator()) return denied(player, Messages.PERMISSION_DENIED);
-		if (!AuthGate.allowed(player)) return denied(player, Messages.AUTH_REQUIRED);
-		if (sessions == null) return denied(player, Messages.STATE_UNAVAILABLE);
-		Group<ItemStack> group = sessions.state().group(binding.group());
+		if (binding == null) return InteractionResult.PASS;
+		Group<ItemStack> group = sessions == null ? null : sessions.state().group(binding.group());
 		boolean admin = Permissions.admin(player.createCommandSourceStack());
-		if (!admin && !group.members().contains(player.getUUID()))
-			return denied(player, Messages.result(MailState.Result.NOT_MEMBER));
-		return sessions.openGroup(player, group, admin)
-			? InteractionResult.SUCCESS_SERVER : denied(player, Messages.MENU_OPEN_FAILED);
+		return interact(block, binding, hand, player.isSpectator(), player.isSecondaryUseActive(),
+			player.getMainHandItem(), player.getOffhandItem(),
+			() -> {
+				if (!AuthGate.allowed(player)) return Messages.AUTH_REQUIRED;
+				if (sessions == null) return Messages.STATE_UNAVAILABLE;
+				if (!admin && !group.members().contains(player.getUUID()))
+					return Messages.result(MailState.Result.NOT_MEMBER);
+				return null;
+			},
+			() -> sessions.openGroup(player, group, admin), player::sendSystemMessage);
+	}
+
+	static InteractionResult interact(Identifier block, BindingSavedData.Binding binding, InteractionHand hand,
+		boolean spectator, boolean secondaryUseActive, ItemStack mainHand, ItemStack offHand,
+		Supplier<Component> deniedAccess, BooleanSupplier open, Consumer<Component> feedback) {
+		if (binding == null || !BindingSavedData.bindable(block)) return InteractionResult.PASS;
+		if (spectator) return denied(feedback, Messages.PERMISSION_DENIED);
+		Component denial = deniedAccess.get();
+		if (denial != null) return denied(feedback, denial);
+		// Match both vanilla game modes' suppressUsingBlock predicate, before the hand guard.
+		if (secondaryUseActive && (!mainHand.isEmpty() || !offHand.isEmpty())) return InteractionResult.PASS;
+		if (hand != InteractionHand.MAIN_HAND) return InteractionResult.FAIL;
+		return open.getAsBoolean() ? InteractionResult.SUCCESS_SERVER : denied(feedback, Messages.MENU_OPEN_FAILED);
 	}
 
 	private static GlobalPos location(Level level, BlockPos pos) {
@@ -141,8 +171,8 @@ public final class BoundBlocks {
 		return BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock());
 	}
 
-	private static InteractionResult denied(ServerPlayer player, Component message) {
-		player.sendSystemMessage(message);
+	private static InteractionResult denied(Consumer<Component> feedback, Component message) {
+		feedback.accept(message);
 		return InteractionResult.FAIL;
 	}
 

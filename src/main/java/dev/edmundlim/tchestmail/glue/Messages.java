@@ -21,7 +21,7 @@ public final class Messages {
 
 	public static final Component BINDINGS_UNAVAILABLE = Component.literal("Block bindings are unavailable.");
 	public static final Component BIND_TARGET_REQUIRED = Component.literal("Look at a block first.");
-	public static final Component BIND_TARGET_INVALID = Component.literal("That block cannot be bound.");
+	public static final Component BIND_TARGET_INVALID = Component.literal("Only barrels, chests and trapped chests can be bound.");
 	public static final Component ALREADY_BOUND = Component.literal("Block already bound. Unbind it first.");
 	public static final Component NOT_BOUND = Component.literal("Block is not bound.");
 	public static final Component BLOCK_BOUND = Component.literal("Block bound to group.");
