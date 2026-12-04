@@ -60,6 +60,31 @@ class MailStateTest {
 	}
 
 	@Test
+	void nonOwnerAdminCanKickMember() {
+		Group<Integer> team = group("Team", 27);
+		assertEquals(OK, state.invite(owner, member, team.id(), 0));
+		assertEquals(OK, state.accept(member, team.id(), 1));
+		assertEquals(OK, state.kick(outsider, member, team.id(), true));
+		assertEquals(Set.of(owner), team.members());
+		assertTrue(state.groupsFor(member).isEmpty());
+	}
+
+	@Test
+	void expiredInviteIsHiddenAndCanBeRenewed() {
+		Group<Integer> team = group("Team", 27);
+		Group<Integer> other = group("Other", 27);
+		long deadline = 24 * 60 * 60 * 1000L;
+		assertEquals(OK, state.invite(owner, member, team.id(), 0));
+		assertEquals(OK, state.invite(owner, member, other.id(), 1));
+		assertEquals(Set.of(team.id(), other.id()), Set.copyOf(state.invitesFor(member, deadline - 1).stream().map(Invite::group).toList()));
+		assertEquals(List.of(other.id()), state.invitesFor(member, deadline).stream().map(Invite::group).toList());
+		assertEquals(OK, state.invite(owner, member, team.id(), deadline));
+		assertEquals(Set.of(team.id(), other.id()), Set.copyOf(state.invitesFor(member, deadline).stream().map(Invite::group).toList()));
+		assertEquals(OK, state.accept(member, team.id(), deadline + 1));
+		assertTrue(team.members().contains(member));
+	}
+
+	@Test
 	void inviteExpiresAtOriginalTwentyFourHourDeadline() {
 		long issued = 123_456L;
 		long deadline = issued + 24 * 60 * 60 * 1000L;
