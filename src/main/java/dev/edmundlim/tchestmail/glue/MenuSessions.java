@@ -178,7 +178,9 @@ public final class MenuSessions {
 
 	public void disconnect(ServerPlayer player) {
 		if (server.isSameThread()) leave(player);
-		else server.execute(() -> leave(player));
+		else server.execute(() -> {
+			if (server.isSameThread() && !stopping) leave(player);
+		});
 	}
 
 	public void tick() {

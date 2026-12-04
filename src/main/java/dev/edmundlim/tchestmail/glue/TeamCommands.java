@@ -145,21 +145,16 @@ public final class TeamCommands {
 			case INVITE, KICK -> {
 				if (!group.owner().equals(actor) && (action == Action.INVITE || !admin))
 					return fail(source, Messages.result(MailState.Result.NOT_OWNER));
-				MinecraftServer server = source.getServer();
-				return PlayerLookup.resolve(server, state, targetName, target -> {
-					if (server.getPlayerList().getPlayer(actor) != player || player.hasDisconnected()) return 0;
-					CommandSourceStack current = player.createCommandSourceStack();
-					if (ready(current, player) != session) return 0;
-					if (target == null) return fail(current, Messages.UNKNOWN_PLAYER);
-					if (action == Action.INVITE) {
-						MailState.Result result = state.invite(actor, target, groupId, System.currentTimeMillis());
-						if (result == MailState.Result.OK) session.notifyPlayer(target, Messages.invited(group.name()));
-						return finish(current, session, result, Messages.INVITE_SENT);
-					}
-					MailState.Result result = state.kick(actor, target, groupId, Permissions.admin(current));
-					if (result == MailState.Result.OK) session.closeGroup(groupId, target);
-					return finish(current, session, result, Messages.MEMBER_KICKED);
-				});
+				UUID target = PlayerLookup.resolve(source.getServer(), state, targetName);
+				if (target == null) return fail(source, Messages.UNKNOWN_PLAYER);
+				if (action == Action.INVITE) {
+					MailState.Result result = state.invite(actor, target, groupId, now);
+					if (result == MailState.Result.OK) session.notifyPlayer(target, Messages.invited(group.name()));
+					return finish(source, session, result, Messages.INVITE_SENT);
+				}
+				MailState.Result result = state.kick(actor, target, groupId, admin);
+				if (result == MailState.Result.OK) session.closeGroup(groupId, target);
+				return finish(source, session, result, Messages.MEMBER_KICKED);
 			}
 		}
 		throw new AssertionError(action);
