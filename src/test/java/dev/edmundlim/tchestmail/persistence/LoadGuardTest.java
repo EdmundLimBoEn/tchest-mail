@@ -108,7 +108,7 @@ class LoadGuardTest {
 		}
 		for (int i = 0; i < 2; i++) {
 			try (var storage = storage()) {
-				var saved = load(storage);
+				var saved = i == 0 ? load(storage) : storage.get(MailSavedData.TYPE);
 				assertNotNull(saved);
 				assertTrue(saved.state().drafts().isEmpty());
 				var entries = saved.state().inbox(recipient).entries();
