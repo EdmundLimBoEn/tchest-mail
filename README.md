@@ -39,7 +39,7 @@ Mail may be sent to online players and offline players who have joined since thi
 
 ## Permissions and compatibility
 
-Gamemaster permission (vanilla level 2) is the default admin override. If fabric-permissions-api is installed, the nodes `tchestmail.admin`, `tchestmail.create`, and `tchestmail.mail` use its decisions, including explicit denials. Creation and mail are available to players by default.
+Gamemaster permission (vanilla level 2) is the default admin override. If fabric-permissions-api is installed, the nodes `tchestmail.admin`, `tchestmail.create`, and `tchestmail.mail` use its decisions, including explicit denials. The 0.7.0 `check` method takes a `SharedSuggestionProvider`, not a `CommandSourceStack`; this mod looks that method up by name and assignable types at runtime. If the API is present but cannot be resolved or throws, commands fall back to the vanilla defaults (any player may create or use mail; admin actions need the vanilla gamemaster/op level) and a single warning is logged. Creation and mail are available to players by default.
 
 If AuthCore is installed (Fabric mod id `authcore`), `/tchest` and `/mail` and any team-chest or mail menu action are refused until the player is authenticated. The check uses AuthCore 1.0.2's public API, `in.potenfyr.authcore.api.AuthCoreApi.isEnabled()` and `AuthCoreApi.isAuthenticated(UUID)` (source tag v1.0.2). A missing user, an AuthCore that has not finished starting, or any error reading that API is treated as not logged in (fail closed). Operators are not exempt.
 
